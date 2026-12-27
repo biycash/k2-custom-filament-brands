@@ -117,6 +117,30 @@ Ekranda markalarınızı kontrol edin; görünmezse yazıcıyı yeniden başlat�
   sync
   ```
 
+### A6. Otomatik onarım (isteğe bağlı)
+
+Creality yeni resmi malzeme listesi gönderdiğinde markalar silinir (1-5 günde bir). Yazıcının bunları kendisinin geri
+eklemesi için ([ayrıntılar](../README.md#otomatik-onarım-isteğe-bağlı)), A5'ten sonra:
+
+```sh
+# bilgisayarda
+scp tools/k2cfb_autorepair.py root@YAZICI_IP:/tmp/
+# yazıcıda
+D=/mnt/UDISK/k2-custom-filament-brands
+mkdir -p $D
+cp /tmp/printer_material_install.py /tmp/k2cfb_autorepair.py $D/
+cp /tmp/my_spec.json $D/custom_spec.json
+cp $B/k2_custom_filament_brands.json $D/last_marker.json
+python3 $D/k2cfb_autorepair.py --dry      # "dry run OK" yazmalı
+touch /etc/crontabs/root
+echo '*/10 * * * * /usr/bin/python3 /mnt/UDISK/k2-custom-filament-brands/k2cfb_autorepair.py >/dev/null 2>&1' >> /etc/crontabs/root
+/etc/init.d/cron enable; /etc/init.d/cron restart
+```
+
+- **Listenizi değiştirdiğinizde:** A5'ten sonra yukarıdaki iki `cp ... $D/` satırını ve `last_marker.json` satırını tekrarlayın.
+- **Kapatmak:** `sed -i '/k2cfb_autorepair/d' /etc/crontabs/root; /etc/init.d/cron restart; rm -rf $D`
+- **Firmware güncellemesinden sonra:** `echo` ve `cron` satırlarını tekrarlayın.
+
 ---
 
 ## Yol B: Dosyayı tamamen elle düzenlemek (WinSCP ile)

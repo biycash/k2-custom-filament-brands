@@ -38,6 +38,23 @@ def split_names(value):
     return [n for n in str(value).split("\n") if n != ""]
 
 
+def option_from_db(db):
+    """Rebuild material_option.json (brand -> type -> names) from the database.
+
+    After a new official list arrives the printer may delete material_option.json
+    and only write it again when the material screen is opened (seen for up to
+    12 hours). Its content is the database's brand / meterialType / name in list
+    order, joined by newlines; this gives the same file as the printer.
+    """
+    out = {}
+    for x in db["result"]["list"]:
+        b = x.get("base", {})
+        names = out.setdefault(b.get("brand"), {}).setdefault(b.get("meterialType"), [])
+        if b.get("name") not in names:
+            names.append(b.get("name"))
+    return {br: {t: "\n".join(n) for t, n in ts.items()} for br, ts in out.items()}
+
+
 def remove_previous(db, opt, marker):
     """Take out entries and option names recorded in the marker."""
     ids = set(marker.get("ids", []))
@@ -137,7 +154,11 @@ def main():
     a = ap.parse_args()
 
     db = load(a.db)
-    opt = load(a.opt)
+    if os.path.exists(a.opt):
+        opt = load(a.opt)
+    else:
+        opt = option_from_db(db)
+        print("NOTE option file missing (printer deletes it after a list update); rebuilt it from the database")
     old_marker = load(a.marker, default={})
     models = sorted({x.get("printerIntName", "?") for x in db["result"]["list"]})
     print("printer model codes in list: %s" % ",".join(models))

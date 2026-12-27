@@ -19,6 +19,11 @@ Porima, Rhinolab, SAVA, Filamix… ne kullanıyorsanız, ekranda kendi adı ve m
 | Örnek | Generic → ABS → Generic ABS | **Porima** → ABS → **Porima ABS Basic** |
 
 Bir kez çalıştırırsınız. Creality Print'te özel filament ekledikçe veya firmware güncellemesinden sonra tekrar çalıştırırsınız.
+Creality yeni resmi malzeme listesi gönderdiğinde markalar silinir; isterseniz **[otomatik onarım](#otomatik-onarım-isteğe-bağlı)**
+bunları yazıcıda kendiliğinden geri ekler.
+
+> **Yenilik (1.1.0):** Otomatik onarım ve [kullanırken yaşadıklarımız](#kullanırken-yaşadıklarımız). Markalarınız birkaç
+> günde bir kayboluyorsa sebebi ve çözümü orada.
 
 ## Neden ekranda görünmüyorlar?
 
@@ -39,7 +44,10 @@ Bu araç, yazıcının kendi malzeme listesine sizin markanızla gerçek kayıtl
   seçimi bozulabilir. Bu yüzden araç her değişiklikten önce hem yazıcıda hem bilgisayarda **yedek alır**, önce
   **deneme** yapar ve tek tıkla **geri alma** sunar.
 - **Firmware güncellemesi kayıtları büyük ihtimalle siler.** Güncellemeden sonra aracı yeniden çalıştırın.
-- **Creality resmi malzeme listesini güncellerse** ne olacağı bilinmiyor. Markalarınız kaybolursa aracı yeniden çalıştırmanız yeterli.
+- **Creality resmi malzeme listesini güncellediğinde markalar silinir.** Bu 1-5 günde bir oluyor (bkz.
+  [yaşadıklarımız](#kullanırken-yaşadıklarımız)). Aracı yeniden çalıştırın ya da otomatik onarımı açın.
+- **Otomatik onarım (isteğe bağlı) yazıcıya bir zamanlanmış görev (cron) ekler.** Bu da bir sistem değişikliğidir.
+  Paketteki sürüm gerçek yazıcıda henüz çalıştırılmadı (aynı yöntemin kişisel sürümü bir K2 Pro'da kullanılıyor). Kapatmak tek tıktır ve araç kaldırılınca kendiliğinden kapanır.
 - **Ekrandaki kayıt yalnızca yuvayı tanımlar.** Baskı sıcaklığı, hız ve diğer ayarlar Creality Print'teki profilinizden
   G-code ile gelir. Ancak filament yükleme ve boşaltma sırasında yazıcı ekrandaki kaydın sıcaklık aralığını kullanabilir;
   her yeni filamentin ilk kullanımında bunu izleyin.
@@ -139,22 +147,100 @@ Install-K2CustomFilamentBrands.cmd -DryRun
 
 ## Ne zaman tekrar çalıştırmalıyım?
 
-- **Firmware güncellemesinden sonra** (markalar kaybolursa).
+- **Firmware güncellemesinden sonra** (markalar kaybolursa). Otomatik onarımı kullanıyorsanız onu da yeniden açın.
+- **Creality yeni resmi malzeme listesi gönderdiğinde** (markalar birkaç günde bir kayboluyorsa). Otomatik onarım açıksa
+  gerek yoktur.
 - Creality Print'te **yeni özel filament eklediğinizde** veya mevcut birinin değerlerini değiştirdiğinizde.
 
 Tekrar çalıştırmak güvenlidir: araç önce kendi eklediği kayıtları kaldırır, sonra güncel listeyi ekler. Kimlikler
 (`90001`, `90002`…) sabit kalır. Creality Print'te profil kaydetmek eklenen kayıtları silmez (test edildi).
 
+## Otomatik onarım (isteğe bağlı)
+
+Creality yeni bir resmi malzeme listesi yayınladığında yazıcı onu indirir ve listenin tamamının üzerine yazar.
+Bu araçla eklenen markalar da o sırada silinir. **Otomatik onarım** açıkken yazıcı bunu kendisi düzeltir.
+
+- **Açmak:** Önce `Install-K2CustomFilamentBrands.cmd` ile markaları kurun. Sonra **`Enable-K2AutoRepair.cmd`**
+  dosyasına çift tıklayın (IP ve root parolası istenir, onay sorulur).
+- **Kapatmak:** **`Disable-K2AutoRepair.cmd`**. `Uninstall-K2CustomFilamentBrands.cmd` de otomatik onarımı kapatır.
+
+Nasıl çalışır:
+
+- Yazıcıya 10 dakikada bir çalışan küçük bir görev kurulur (`cron`). Görev, bu aracın kurduğu kayıtların listede olup
+  olmadığına bakar. Yerindeyse hiçbir şey yapmaz.
+- Kayıtlar silinmişse, aynı kayıtları bilgisayarınızdan aktarılan listeyle geri ekler. Bu aşağıdaki koşullarla olur:
+  - Liste dosyaları en az 2 dakikadır değişmemiş olmalı (yazıcı hâlâ indiriyor olabilir).
+  - Yazıcı baskıda olmamalı. Baskı varsa bitmesini bekler.
+  - Yeni dosyalar baştan sona denetlenir; eski dosyaların yedeği alınır (son 3 yedek tutulur).
+- Belirli bir resmi listeye eklenemezse (örneğin Creality kopyaladığımız Generic kayıtlardan birini kaldırdıysa),
+  kayıt dosyasına **FAILED** yazar. Sonra o listeye hiç dokunmaz; liste yeniden değişince tekrar dener. Sebebini görmek
+  için `Install-K2CustomFilamentBrands.cmd` çalıştırın; `SKIP` satırları neyin eksik olduğunu söyler.
+- Creality Print'te filament ekleyip `Install-K2CustomFilamentBrands.cmd` ile güncellediğinizde, otomatik onarım da yeni
+  listeyi kullanmaya başlar.
+
+Yazıcıdaki yeri: `/mnt/UDISK/k2-custom-filament-brands/`. Kayıt dosyası: `autorepair.log`. Kayıt yalnızca bir şey
+yaptığında yazılır. Durumu görmek için (SSH):
+`python3 /mnt/UDISK/k2-custom-filament-brands/k2cfb_autorepair.py --check`
+
+**Firmware güncellemesinden sonra** zamanlanmış görev büyük ihtimalle silinir (`/etc` altında durur). Markaları kurduktan
+sonra `Enable-K2AutoRepair.cmd` dosyasını bir kez daha çalıştırın.
+
 ## Kaldırma ve geri alma
 
 | Dosya | Ne yapar |
 |---|---|
-| `Uninstall-K2CustomFilamentBrands.cmd` | **Yalnızca bu aracın eklediği** kayıtları kaldırır. Creality ve Generic kayıtlara dokunmaz. |
+| `Uninstall-K2CustomFilamentBrands.cmd` | **Yalnızca bu aracın eklediği** kayıtları kaldırır. Creality ve Generic kayıtlara dokunmaz. Otomatik onarım açıksa onu da kapatır. |
 | `Restore-K2Backup.cmd` | Yazıcıdaki **en son yedeği** olduğu gibi geri koyar (bir şeyler ters giderse). |
+| `Enable-K2AutoRepair.cmd` / `Disable-K2AutoRepair.cmd` | [Otomatik onarımı](#otomatik-onarım-isteğe-bağlı) açar / kapatır. |
 
 Yedekler:
 - **Yazıcıda:** `/mnt/UDISK/creality/userdata/box_backup_k2cfb_<tarih>/`
 - **Bilgisayarda:** `Belgeler\K2CustomFilamentBrands\backups\<tarih>\`
+
+---
+
+## Kullanırken yaşadıklarımız
+
+İlk sürümden bu yana bir K2 Pro'da gördüklerimiz. Benzer bir şey yaşarsanız önce buraya bakın.
+
+**Markalar birkaç gün sonra kendiliğinden kayboldu.**
+Sebep, Creality'nin yeni resmi malzeme listesi. Yazıcı her yeni listeyi buluttan indirip `material_database.json` ve
+`material_option.json` dosyalarının tamamının üzerine yazıyor. Bizim gözlemimizde bu 1-5 günde bir oldu; bir keresinde
+iki liste arasında yalnızca ~25 saat vardı. Listede yalnızca resmi Creality ve Generic kayıtlar kalıyor. Çözüm: aracı
+yeniden çalıştırmak ya da [otomatik onarımı](#otomatik-onarım-isteğe-bağlı) açmak. Aynı yöntemi kullanan kişisel bir
+sürüm, bir K2 Pro'da Kasım-Aralık 2026 boyunca her liste güncellemesinden sonra markaları geri ekledi; sonuç elle yapılan
+kurulumla bayt bayt aynıydı. Bu paketteki sürüm, yazıcıdan alınmış gerçek liste dosyalarıyla bilgisayarda test edildi;
+gerçek bir yazıcıda henüz çalıştırılmadı. Açtıktan sonra ilk günlerde `autorepair.log` dosyasına bakın.
+
+**Markalar bu sefer 12 saat geri gelmedi (Aralık 2026).**
+Aralık ortasından beri yazıcı yeni listeyi indirince `material_option.json` dosyasını **siliyor** ve ancak ekranda malzeme
+sayfası açıldığında yeniden yazıyor. Bir keresinde dosya 12 saat yoktu. Otomatik onarımın ilk sürümü bu dosyayı
+bekliyordu, markalar da o süre boyunca geri gelmedi. 1.1.0'dan itibaren araç bu dosya yoksa onu veritabanından kendisi
+üretiyor. Ürettiği dosya, yazıcının kendi ürettiğiyle 4 farklı kopyada birebir aynı çıktı. Kayıtta
+`option file missing (rebuilt from the database)` görürseniz bu durum yaşanmış ve düzeltilmiş demektir.
+
+**Firmware güncellemesinden sonra liste sıfırlandı.**
+İki ayrı firmware güncellemesinde de liste resmi haline döndü. Root parolası değişmedi, yalnızca aracı yeniden çalıştırmak
+yetti. Güncellemelerden biri CFS firmware'ini de güncelledi; sonrasında CFS'de hata görmedik.
+
+**CFS bir yuvaya filamenti çekmedi, motor ters döndü. Sebebi bu araç mı?**
+Yazıcı kayıtlarını (klippy.log) inceledik; **araçla bağlantısı yok**. Aynı yuvada aynı davranış, araç hiç kullanılmadan
+önceki günlerde de kayıtlıydı. Bu aracın kayıtlarına atanan yuvalar sorunsuz yüklendi, ardından 4 renkli bir baskı hatasız
+bitti. CFS'yi kapatıp açmak düzeltti. Kayıtlarda bir kez de CFS ile iletişim ~70 saniye koptu; tekrarlarsa CFS kablosunu
+kontrol edin. Yine de şüpheleniyorsanız `Uninstall-K2CustomFilamentBrands.cmd` listeyi kurulum öncesi haline getirir.
+
+**Creality Print 7.3'e geçince.**
+- 7.3 ayarlarını yeni bir klasörde tutuyor (`%APPDATA%\Creality\Creality Print\7.3`). Araç her zaman en yeni klasörü
+  okur; 7.3 ile test edildi (21 filament ailesi, kimlikler aynı).
+- **K2 Pro kullanıcıları için uyarı (bu araçla ilgisi yok):** 7.3'ün "kaybolan G-code'u onar" özelliği, özel filament
+  profillerindeki boş *Filament başlangıç G-code*'unu **K2 Plus sürümüyle** doldurdu. Bu sürümde `G1 X205 Y345` diye bir
+  park hareketi var; K2 Pro'nun Y ekseni 332 mm'de bitiyor. 7.3'e geçtiyseniz özel profillerinizde bu satırı arayın.
+  Varsa, aynı türdeki resmi K2 Pro profilindeki kısa başlangıç G-code'uyla değiştirin. Bu araç G-code'u yazıcıya
+  taşımaz, yalnızca ekran kaydını oluşturur.
+
+**Creality bulutu "1088 Please do not repeat the same operation" diyor.**
+Creality Print'te kısa sürede çok sayıda profil oluşturmak veya kaydetmek hesabı birkaç gün kısıtlayabiliyor. Bu araç
+bulut profillerinize dokunmaz, yalnızca okur.
 
 ---
 
@@ -191,6 +277,15 @@ satırındaki ikinci `'HIPS'` değerini `'ABS'` yapın ve aracı tekrar çalış
 **Markalar ekranda görünmüyor**
 Yazıcıyı yeniden başlatın. Firmware güncellemesi olduysa aracı tekrar çalıştırın. Sonuç satırında `skipped=` sıfırdan büyükse yukarıdaki maddelere bakın.
 
+**Markalar birkaç günde bir kayboluyor**
+Creality yeni resmi liste göndermiş. Aracı tekrar çalıştırın ya da `Enable-K2AutoRepair.cmd` ile otomatik onarımı açın.
+
+**Otomatik onarım açık ama markalar geri gelmedi**
+SSH ile `cat /mnt/UDISK/k2-custom-filament-brands/autorepair.log` dosyasına bakın:
+- `FAILED` görüyorsanız `Install-K2CustomFilamentBrands.cmd` çalıştırıp `SKIP` satırlarını okuyun.
+- Kayıt boşsa, firmware güncellemesi görevi silmiş olabilir. `Enable-K2AutoRepair.cmd` dosyasını tekrar çalıştırın.
+- Baskı sırasında onarım yapılmaz; baskı bitince en geç 10 dakika içinde yapılır.
+
 **"Yazici bu sirada listeyi degistirdi"**
 Yazıcı tam o sırada buluttan profil indirmiş. Bir dakika bekleyip tekrar çalıştırın.
 
@@ -209,8 +304,12 @@ Araç en çok özel profili olan hesabı seçer ve diğerlerini uyarıyla göste
   `/tmp` altına yazar.
 - `tools\K2CustomMaterials.ps1`: Yedekler, yükler, dener, onay alır. Canlı dosyalar o arada değişmediyse yerine koyar
   ve yazıcıdan geri okuyarak doğrular.
+- `tools\k2cfb_autorepair.py`: İsteğe bağlı otomatik onarım. Yazıcıda `cron` ile 10 dakikada bir çalışır. Kayıtlar
+  silinmişse, yukarıdaki kurulum betiğini aynı denetimlerle çalıştırır; yazıcı boştaysa ve dosyalar değişmediyse yerine koyar.
 - **Yazıcıdaki dosyalar:** `/mnt/UDISK/creality/userdata/box/material_database.json` (malzeme listesi),
   `material_option.json` (ekrandaki marka → tür → ad listesi), `k2_custom_filament_brands.json` (bu aracın eklediklerinin kaydı).
+  Otomatik onarım açıksa: `/mnt/UDISK/k2-custom-filament-brands/` (betikler, liste kopyası, `autorepair.log`, `backup/`) ve
+  `/etc/crontabs/root` içinde bir satır.
 - **Bilgisayarda:** `Belgeler\K2CustomFilamentBrands\`: `custom_ids.json` (sabit kimlikler; silmeyin), `custom_spec.json`,
   `settings.json` (son IP), `backups\`.
 
