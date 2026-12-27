@@ -19,6 +19,11 @@ Whatever you use, it shows on the screen under its own brand and name and can be
 | Example | Generic → ABS → Generic ABS | **Porima** → ABS → **Porima ABS Basic** |
 
 You run it once. Run it again after adding custom filaments in Creality Print or after a firmware update.
+When Creality pushes a new official material list the brands are removed; if you like, **[auto-repair](#auto-repair-optional)**
+puts them back on the printer by itself.
+
+> **New in 1.1.0:** auto-repair and [what we ran into](#what-we-ran-into). If your brands disappear every few days, the
+> reason and the fix are there.
 
 ## Why don't they show up?
 
@@ -39,7 +44,10 @@ This tool adds real entries with your brand to the printer's own material list.
   selection on the screen could break. So before every change the tool **backs up** on both the printer and the PC,
   runs a **trial** first, and offers one-click **restore**.
 - **A firmware update will most likely remove the entries.** Run the tool again after updating.
-- **If Creality updates its official material list**, the effect is unknown. If your brands disappear, just run the tool again.
+- **When Creality updates its official material list, the brands are removed.** This happens every 1-5 days (see
+  [what we ran into](#what-we-ran-into)). Run the tool again or turn on auto-repair.
+- **Auto-repair (optional) adds a scheduled job (cron) to the printer.** That is a system change too. The
+  packaged version has not been run on a real printer yet (a personal version of the same method is in use on a K2 Pro). Turning it off is one click, and uninstalling the tool turns it off as well.
 - **The screen entry only describes the slot.** Printing temperature, speed and other settings come from your Creality
   Print profile through the G-code. While loading and unloading filament, though, the printer may use the screen
   entry's temperature range; watch the first use of each new filament.
@@ -140,22 +148,101 @@ Install-K2CustomFilamentBrands.cmd -DryRun
 
 ## When should I run it again?
 
-- **After a firmware update** (if the brands are gone).
+- **After a firmware update** (if the brands are gone). If you use auto-repair, turn it on again too.
+- **When Creality pushes a new official material list** (the brands disappear every few days). Not needed if
+  auto-repair is on.
 - When you **add a custom filament** in Creality Print or change the values of an existing one.
 
 Running it again is safe: the tool first removes the entries it added earlier, then adds the current list. The IDs
 (`90001`, `90002`…) stay the same. Saving a profile in Creality Print does not remove the entries (tested).
 
+## Auto-repair (optional)
+
+When Creality publishes a new official material list, the printer downloads it and overwrites the whole list. The brands
+added by this tool are removed at that moment. With **auto-repair** on, the printer fixes this by itself.
+
+- **Turn on:** first install the brands with `Install-K2CustomFilamentBrands.cmd`. Then double-click
+  **`Enable-K2AutoRepair.cmd`** (it asks for the IP and root password, then for confirmation).
+- **Turn off:** **`Disable-K2AutoRepair.cmd`**. `Uninstall-K2CustomFilamentBrands.cmd` turns auto-repair off as well.
+
+How it works:
+
+- A small job is added to the printer that runs every 10 minutes (`cron`). It checks whether the entries this tool
+  installed are still in the list. If they are, it does nothing.
+- If they were removed, it adds the same entries back, using the list copied over from your PC. It does this only when:
+  - the list files have not changed for at least 2 minutes (the printer may still be downloading);
+  - the printer is not printing (if it is, it waits until the print ends);
+  - the new files pass a full check. The old files are backed up first, and the last 3 backups are kept.
+- If one official list cannot be repaired (for example Creality removed a Generic entry the custom entries are copied
+  from), it writes **FAILED** in its log. It then leaves that list alone and tries again when the list changes. Run
+  `Install-K2CustomFilamentBrands.cmd` to see why; its `SKIP` lines tell you what is missing.
+- When you add filaments in Creality Print and update with `Install-K2CustomFilamentBrands.cmd`, auto-repair starts
+  using the new list too.
+
+On the printer it lives in `/mnt/UDISK/k2-custom-filament-brands/`. Its log is `autorepair.log`, which is only written
+when it does something. Status (SSH):
+`python3 /mnt/UDISK/k2-custom-filament-brands/k2cfb_autorepair.py --check`
+
+**After a firmware update** the scheduled job is most likely removed (it is stored under `/etc`). After installing the
+brands, run `Enable-K2AutoRepair.cmd` once more.
+
 ## Uninstall and restore
 
 | File | What it does |
 |---|---|
-| `Uninstall-K2CustomFilamentBrands.cmd` | Removes **only the entries this tool added**. Creality and Generic entries are not touched. |
+| `Uninstall-K2CustomFilamentBrands.cmd` | Removes **only the entries this tool added**. Creality and Generic entries are not touched. Also turns auto-repair off. |
 | `Restore-K2Backup.cmd` | Puts back the **newest backup** on the printer exactly as it was (if something goes wrong). |
+| `Enable-K2AutoRepair.cmd` / `Disable-K2AutoRepair.cmd` | Turns [auto-repair](#auto-repair-optional) on / off. |
 
 Backups:
 - **On the printer:** `/mnt/UDISK/creality/userdata/box_backup_k2cfb_<date>/`
 - **On the PC:** `Documents\K2CustomFilamentBrands\backups\<date>\`
+
+---
+
+## What we ran into
+
+What we saw on a K2 Pro since the first release. If something similar happens to you, look here first.
+
+**The brands disappeared by themselves after a few days.**
+The cause is a new official material list from Creality. The printer downloads each new list from the cloud and
+overwrites `material_database.json` and `material_option.json` completely. We saw this every 1-5 days, once only ~25
+hours apart. Only the official Creality and Generic entries are left. Fix: run the tool again, or turn on
+[auto-repair](#auto-repair-optional). A personal version using the same method re-added
+the brands on a K2 Pro after every list update in November-December 2026; the result was byte-identical to a manual
+install. The packaged version was tested on a PC with real list files taken from the printer; it has not been run on a
+real printer yet. After turning it on, check `autorepair.log` during the first days.
+
+**This time the brands stayed gone for 12 hours (December 2026).**
+Since mid-December the printer **deletes** `material_option.json` when it downloads a new list, and only writes it again
+when the material screen is opened. Once the file was missing for 12 hours. The first version of auto-repair waited for
+this file, so the brands did not come back during that time. From 1.1.0 the tool builds this file from the database
+itself when it is missing. The file it builds was identical to the printer's own on 4 different copies. If the log shows
+`option file missing (rebuilt from the database)`, this happened and was handled.
+
+**The list was reset after a firmware update.**
+After two separate firmware updates the list went back to the official one. The root password did not change, and
+running the tool again was enough. One of the updates also updated the CFS firmware; we saw no CFS errors afterwards.
+
+**The CFS would not pull filament into a slot and the motor turned backwards. Is this tool the cause?**
+We went through the printer logs (klippy.log): **it is not related to this tool**. The same slot did the same thing on
+days before the tool was ever used. Slots assigned to this tool's entries loaded fine, and a 4-colour print finished
+without errors. Power-cycling the CFS fixed it. The logs also showed one ~70-second loss of communication with the CFS;
+if that happens again, check the CFS cable. If you still suspect the tool, `Uninstall-K2CustomFilamentBrands.cmd`
+returns the list to how it was before the install.
+
+**After moving to Creality Print 7.3.**
+- 7.3 keeps its settings in a new folder (`%APPDATA%\Creality\Creality Print\7.3`). The tool always reads the newest
+  folder; it was tested with 7.3 (21 filament families, same IDs).
+- **Warning for K2 Pro users (not related to this tool):** 7.3's "repair lost G-code" feature filled the empty *Filament
+  start G-code* of custom filament profiles with the **K2 Plus version**. That version contains a park move
+  `G1 X205 Y345`, but the K2 Pro's Y axis ends at 332 mm. If you moved to 7.3, search your custom profiles for this line.
+  If you find it, replace it with the short start G-code from the official K2 Pro profile of the same type. This tool
+  does not carry G-code to the printer; it only creates the screen entry.
+
+**Creality cloud says "1088 Please do not repeat the same operation".**
+Creating or saving many profiles in Creality Print in a short time can restrict the account for a few days. This tool
+does not change your cloud profiles; it only reads them.
 
 ---
 
@@ -192,6 +279,15 @@ to `'ABS'`, and run the tool again.
 **The brands do not show on the screen**
 Restart the printer. After a firmware update, run the tool again. If the result line shows `skipped=` above zero, see the items above.
 
+**The brands disappear every few days**
+Creality pushed a new official list. Run the tool again, or turn on auto-repair with `Enable-K2AutoRepair.cmd`.
+
+**Auto-repair is on but the brands did not come back**
+Over SSH, look at `cat /mnt/UDISK/k2-custom-filament-brands/autorepair.log`:
+- If you see `FAILED`, run `Install-K2CustomFilamentBrands.cmd` and read the `SKIP` lines.
+- If the log is empty, a firmware update may have removed the job. Run `Enable-K2AutoRepair.cmd` again.
+- It does not repair during a print; it does so within 10 minutes after the print ends.
+
 **"The printer changed its list meanwhile"**
 The printer downloaded a profile from the cloud at that moment. Wait a minute and run again.
 
@@ -210,8 +306,13 @@ The tool picks the account with the most custom profiles and lists the others in
   only to `/tmp`.
 - `tools\K2CustomMaterials.ps1`: backs up, uploads, runs the trial, asks for confirmation, swaps the files in only if
   the live files did not change meanwhile, then reads the list back from the printer to check.
+- `tools\k2cfb_autorepair.py`: optional auto-repair. Runs on the printer from `cron` every 10 minutes. If the entries
+  were removed, it runs the installer above with the same checks and swaps the files in only if the printer is idle and
+  the files did not change meanwhile.
 - **Files on the printer:** `/mnt/UDISK/creality/userdata/box/material_database.json` (material list),
   `material_option.json` (brand → type → name list on the screen), `k2_custom_filament_brands.json` (record of what this tool added).
+  With auto-repair on: `/mnt/UDISK/k2-custom-filament-brands/` (scripts, list copy, `autorepair.log`, `backup/`) and one
+  line in `/etc/crontabs/root`.
 - **On the PC:** `Documents\K2CustomFilamentBrands\`: `custom_ids.json` (stable IDs; do not delete), `custom_spec.json`,
   `settings.json` (last IP), `backups\`.
 

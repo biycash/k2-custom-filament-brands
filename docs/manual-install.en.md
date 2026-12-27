@@ -117,6 +117,30 @@ Check your brands on the screen; if they do not show, restart the printer.
   sync
   ```
 
+### A6. Auto-repair (optional)
+
+When Creality pushes a new official material list the brands are removed (every 1-5 days). To let the printer put them
+back by itself ([details](../README.en.md#auto-repair-optional)), after A5:
+
+```sh
+# on the PC
+scp tools/k2cfb_autorepair.py root@PRINTER_IP:/tmp/
+# on the printer
+D=/mnt/UDISK/k2-custom-filament-brands
+mkdir -p $D
+cp /tmp/printer_material_install.py /tmp/k2cfb_autorepair.py $D/
+cp /tmp/my_spec.json $D/custom_spec.json
+cp $B/k2_custom_filament_brands.json $D/last_marker.json
+python3 $D/k2cfb_autorepair.py --dry      # should print "dry run OK"
+touch /etc/crontabs/root
+echo '*/10 * * * * /usr/bin/python3 /mnt/UDISK/k2-custom-filament-brands/k2cfb_autorepair.py >/dev/null 2>&1' >> /etc/crontabs/root
+/etc/init.d/cron enable; /etc/init.d/cron restart
+```
+
+- **When you change your list:** after A5, repeat the two `cp ... $D/` lines and the `last_marker.json` line above.
+- **Turn off:** `sed -i '/k2cfb_autorepair/d' /etc/crontabs/root; /etc/init.d/cron restart; rm -rf $D`
+- **After a firmware update:** repeat the `echo` and `cron` lines.
+
 ---
 
 ## Way B: edit the file fully by hand (with WinSCP)
